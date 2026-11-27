@@ -1,2 +1,2 @@
 # GeoExpress-Portal
-Proyecto Basado en GeoNode que explande las funcionalidades y los formatos soportado
+Proyecto basado en GeoNode que expande las funcionalidades y los formatos soportado
