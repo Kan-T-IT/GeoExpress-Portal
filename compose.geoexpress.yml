@@ -1,0 +1,153 @@
+# Common Django template for GeoNode and Celery services below
+x-common-django:
+  &default-common-django
+  image: localhost/geoexpress-geonode:5.1.0
+  build:
+      context: ./
+      dockerfile: Dockerfile
+  restart: unless-stopped
+  env_file:
+    - .env
+  volumes:
+    - .:/usr/src/geonode/
+    - statics:/mnt/volumes/statics
+    - geoserver-data-dir:/geoserver_data/data
+    - backup-restore:/backup_restore
+    - data:/data
+    - tmp:/tmp
+
+services:
+
+  # Our custom django application. It includes Geonode.
+  django:
+    << : *default-common-django
+    container_name: django4${COMPOSE_PROJECT_NAME}
+    healthcheck:
+      test: "curl -m 10 --fail --silent --write-out 'HTTP CODE : %{http_code}\n' --output /dev/null http://django:8000/"
+      start_period: 60s
+      interval: 60s
+      timeout: 10s
+      retries: 2
+    environment:
+      - IS_CELERY=False
+    entrypoint: ["/usr/src/geonode/entrypoint.sh"]
+    command: "uwsgi --ini /usr/src/geonode/uwsgi.ini"
+
+  # Celery worker that executes celery tasks created by Django.
+  celery:
+    << : *default-common-django
+    container_name: celery4${COMPOSE_PROJECT_NAME}
+    depends_on:
+      django:
+        condition: service_healthy
+    environment:
+      - IS_CELERY=True
+    ports:
+      - "127.0.0.1:${FLOWER_PORT}:5555"
+    entrypoint: ["/usr/src/geonode/entrypoint.sh"]
+    command: "celery-cmd"
+
+  # memcached service
+  memcached:
+    image: docker.io/library/memcached:alpine
+    container_name: memcached4${COMPOSE_PROJECT_NAME}
+    command: memcached ${MEMCACHED_OPTIONS}
+    restart: unless-stopped
+    healthcheck:
+      test: nc -z 127.0.0.1 11211
+      interval: 30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+
+  # Nginx is serving django static and media files and proxies to django and geonode
+  geonode:
+    build:
+      context: ./docker/nginx
+      dockerfile: Dockerfile
+      args:
+        NGINX_VERSION: ${NGINX_VERSION}
+    container_name: nginx4${COMPOSE_PROJECT_NAME}
+    env_file:
+      - .env
+    environment:
+      - RESOLVER=${RESOLVER}
+    ports:
+      - "${HTTP_PORT}:80"
+    volumes:
+      - nginx-confd:/etc/nginx
+      - nginx-certificates:/geonode-certificates
+      - statics:/mnt/volumes/statics
+    restart: unless-stopped
+
+  # Geoserver backend
+  geoserver:
+    build:
+      context: ./docker/geoserver
+      dockerfile: Dockerfile
+      args:
+        GEOSERVER_VERSION: ${GEOSERVER_VERSION}
+    container_name: geoserver4${COMPOSE_PROJECT_NAME}
+    healthcheck:
+      test: "curl -m 10 --fail --silent --write-out 'HTTP CODE : %{http_code}\n' --output /dev/null http://geoserver:8080/geoserver/ows"
+      start_period: 60s
+      interval: 60s
+      timeout: 10s
+      retries: 2
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - statics:/mnt/volumes/statics
+      - geoserver-data-dir:/geoserver_data/data
+      - backup-restore:/backup_restore
+      - data:/data
+      - tmp:/tmp
+    restart: unless-stopped
+    depends_on:
+      data-dir-conf:
+        condition: service_healthy
+      django:
+        condition: service_healthy
+
+  data-dir-conf:
+    image: docker.io/geonode/geoserver_data:${GEOSERVER_DATA_VERSION}-latest
+    container_name: gsconf4${COMPOSE_PROJECT_NAME}
+    entrypoint: sleep infinity
+    volumes:
+      - geoserver-data-dir:/geoserver_data/data
+    restart: unless-stopped
+    healthcheck:
+      test: "ls -A '/geoserver_data/data' | wc -l"
+
+  # Vanilla Redis service. This is needed by celery
+  redis:
+    image: docker.io/library/redis:8.6-alpine
+    container_name: redis4${COMPOSE_PROJECT_NAME}
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+
+volumes:
+  statics:
+    name: ${COMPOSE_PROJECT_NAME}-statics
+  nginx-confd:
+    name: ${COMPOSE_PROJECT_NAME}-nginxconfd
+  nginx-certificates:
+    name: ${COMPOSE_PROJECT_NAME}-nginxcerts
+  geoserver-data-dir:
+    name: ${COMPOSE_PROJECT_NAME}-gsdatadir
+  backup-restore:
+    name: ${COMPOSE_PROJECT_NAME}-backup-restore
+  data:
+    name: ${COMPOSE_PROJECT_NAME}-data
+  tmp:
+    name: ${COMPOSE_PROJECT_NAME}-tmp
+  redisdata:
+    name: ${COMPOSE_PROJECT_NAME}-redisdata
+
+networks:
+  default:
+    external: true
+    name: geoexpress-geonode-net

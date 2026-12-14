@@ -1,0 +1,3 @@
+[submodule "geonode/modules/sync_keycloak_users"]
+	path = geonode/modules/sync_keycloak_users
+	url = https://github.com/Kan-T-IT/kan_keycloak_helper.git

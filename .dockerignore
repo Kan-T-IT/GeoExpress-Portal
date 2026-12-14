@@ -1,0 +1,21 @@
+geonode/uploaded
+geonode/static_root
+geonode/static/.components
+geonode/static/node_modules
+docs
+.coverage
+.celerybeat-*
+
+scripts/spcgeonode/_volume_*
+
+# Deployment security
+.git
+.env
+.env.*
+.env_*
+*.bak
+*.bak.*
+*.log
+*.key
+*.pem
+*.dump

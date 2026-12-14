@@ -1,0 +1,208 @@
+# Common Django template for GeoNode and Celery services below
+x-common-django:
+  &default-common-django
+  image: geonode/geonode:5.1.0
+  build:
+      context: ./
+      dockerfile: Dockerfile
+  restart: unless-stopped
+  env_file:
+    - .env
+  volumes:
+    - .:/usr/src/geonode/
+    - statics:/mnt/volumes/statics
+    - geoserver-data-dir:/geoserver_data/data
+    - backup-restore:/backup_restore
+    - data:/data
+    - tmp:/tmp
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+
+  # Our custom django application. It includes Geonode.
+  django:
+    << : *default-common-django
+    container_name: django4${COMPOSE_PROJECT_NAME}
+    healthcheck:
+      test: "curl -m 10 --fail --silent --write-out 'HTTP CODE : %{http_code}\n' --output /dev/null http://django:8000/"
+      start_period: 60s
+      interval: 60s
+      timeout: 10s
+      retries: 2
+    environment:
+      - IS_CELERY=False
+    entrypoint: ["/usr/src/geonode/entrypoint.sh"]
+    command: "uwsgi --ini /usr/src/geonode/uwsgi.ini"
+
+  # Celery worker that executes celery tasks created by Django.
+  celery:
+    << : *default-common-django
+    container_name: celery4${COMPOSE_PROJECT_NAME}
+    depends_on:
+      django:
+        condition: service_healthy
+    environment:
+      - IS_CELERY=True
+    ports:
+      - "${FLOWER_PORT}:5555"
+    entrypoint: ["/usr/src/geonode/entrypoint.sh"]
+    command: "celery-cmd"
+
+  # memcached service
+  memcached:
+    image: memcached:alpine
+    container_name: memcached4${COMPOSE_PROJECT_NAME}
+    command: memcached ${MEMCACHED_OPTIONS}
+    restart: unless-stopped
+    healthcheck:
+      test: nc -z 127.0.0.1 11211
+      interval: 30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+
+  # Nginx is serving django static and media files and proxies to django and geonode
+  geonode:
+    build:
+      context: ./docker/nginx
+      dockerfile: Dockerfile
+      args:
+        NGINX_VERSION: ${NGINX_VERSION}
+    container_name: nginx4${COMPOSE_PROJECT_NAME}
+    env_file:
+      - .env
+    environment:
+      - RESOLVER=127.0.0.11
+    ports:
+      - "${HTTP_PORT}:80"
+      - "${HTTPS_PORT}:443"
+    volumes:
+      - nginx-confd:/etc/nginx
+      - nginx-certificates:/geonode-certificates
+      - statics:/mnt/volumes/statics
+    restart: unless-stopped
+
+  # Gets and installs letsencrypt certificates
+  letsencrypt:
+    image: geonode/letsencrypt:2.6.0-latest
+    container_name: letsencrypt4${COMPOSE_PROJECT_NAME}
+    env_file:
+      - .env
+    volumes:
+      - nginx-certificates:/geonode-certificates
+    restart: unless-stopped
+
+  # Geoserver backend
+  geoserver:
+    build:
+      context: ./docker/geoserver
+      dockerfile: Dockerfile
+      args:
+        GEOSERVER_VERSION: ${GEOSERVER_VERSION}
+    container_name: geoserver4${COMPOSE_PROJECT_NAME}
+    healthcheck:
+      test: "curl -m 10 --fail --silent --write-out 'HTTP CODE : %{http_code}\n' --output /dev/null http://geoserver:8080/geoserver/ows"
+      start_period: 60s
+      interval: 60s
+      timeout: 10s
+      retries: 2
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - statics:/mnt/volumes/statics
+      - geoserver-data-dir:/geoserver_data/data
+      - backup-restore:/backup_restore
+      - data:/data
+      - tmp:/tmp
+    restart: unless-stopped
+    depends_on:
+      data-dir-conf:
+        condition: service_healthy
+      django:
+        condition: service_healthy
+
+  data-dir-conf:
+    image: geonode/geoserver_data:${GEOSERVER_DATA_VERSION}-latest
+    container_name: gsconf4${COMPOSE_PROJECT_NAME}
+    entrypoint: sleep infinity
+    volumes:
+      - geoserver-data-dir:/geoserver_data/data
+    restart: unless-stopped
+    healthcheck:
+      test: "ls -A '/geoserver_data/data' | wc -l"
+
+  # PostGIS database.
+  db:
+    build:
+      context: ./docker/postgis
+      dockerfile: Dockerfile
+      args:
+        POSTGRES_VERSION: ${POSTGRES_VERSION}
+        POSTGIS_VERSION: ${POSTGIS_VERSION}
+    command: 
+      - postgres
+      - -c
+      - max_connections=${POSTGRESQL_MAX_CONNECTIONS}
+      - -c
+      - logging_collector=off
+      - -c
+      - log_destination=stderr
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - log_lock_waits=on
+      - -c
+      - log_temp_files=10240
+      - -c
+      - log_autovacuum_min_duration=600000
+      - -c
+      - log_checkpoints=on
+      - -c
+      - "log_line_prefix=%m [%p] %q%u@%d "
+
+    container_name: db4${COMPOSE_PROJECT_NAME}
+    env_file:
+      - .env
+    volumes:
+      - dbdata:/var/lib/postgresql
+      - dbbackups:/pg_backups
+    restart: unless-stopped
+    healthcheck:
+      test: "pg_isready -d postgres -U postgres"
+    # uncomment to enable remote connections to postgres
+    #ports:
+    #  - "5432:5432"
+
+  # Vanilla Redis service. This is needed by celery
+  redis:
+    image: redis:8.6-alpine
+    container_name: redis4${COMPOSE_PROJECT_NAME}
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+
+volumes:
+  statics:
+    name: ${COMPOSE_PROJECT_NAME}-statics
+  nginx-confd:
+    name: ${COMPOSE_PROJECT_NAME}-nginxconfd
+  nginx-certificates:
+    name: ${COMPOSE_PROJECT_NAME}-nginxcerts
+  geoserver-data-dir:
+    name: ${COMPOSE_PROJECT_NAME}-gsdatadir
+  dbdata:
+    name: ${COMPOSE_PROJECT_NAME}-dbdata
+  dbbackups:
+    name: ${COMPOSE_PROJECT_NAME}-dbbackups
+  backup-restore:
+    name: ${COMPOSE_PROJECT_NAME}-backup-restore
+  data:
+    name: ${COMPOSE_PROJECT_NAME}-data
+  tmp:
+    name: ${COMPOSE_PROJECT_NAME}-tmp
+  redisdata:
+    name: ${COMPOSE_PROJECT_NAME}-redisdata
