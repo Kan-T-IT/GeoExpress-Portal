@@ -72,7 +72,7 @@ dependencies = [
     "geonode-pycsw==3.0.0b1",
     "pyproj<3.8.0",
     "OWSLib==0.34.1",
-    "SQLAlchemy==2.0.43",
+    "SQLAlchemy==2.0.59",
     "Shapely==2.1.2",
     "mercantile==1.2.1",
     "numpy==1.26.*",
