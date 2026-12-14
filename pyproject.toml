@@ -166,7 +166,7 @@ dependencies = [
     "django-redis==6.0.0",
     "drf-spectacular==0.27.2",
     "openpyxl==3.1.5",
-    "xlsxwriter==3.2.9",
+    "xlsxwriter==3.3.5",
 ]
 
 [project.optional-dependencies]
