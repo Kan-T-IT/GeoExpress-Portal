@@ -3213,9 +3213,9 @@ if INCLUDE_KEYCLOAK_INTEGRATION:
 # Configuracmos el plugin de integración
 if (
     INCLUDE_KEYCLOAK_INTEGRATION
-    and "geonode.modules.sync_keycloak_users" not in INSTALLED_APPS
+    and "geonode.modules.kan_keycloak_helper" not in INSTALLED_APPS
 ):
-    INSTALLED_APPS += ("geonode.modules.sync_keycloak_users",)
+    INSTALLED_APPS += ("geonode.modules.kan_keycloak_helper",)
 
     AUTH_EXEMPT_URLS = AUTH_EXEMPT_URLS + (f"{FORCE_SCRIPT_NAME}/kc/token",)
 
@@ -3244,21 +3244,21 @@ if (
     # Esto permite intercambiar un JWT de Keycloak por un Bearer token nativo de GeoNode
     # en el endpoint estándar POST /o/token/
     OAUTH2_PROVIDER["OAUTH2_SERVER_CLASS"] = (
-        "geonode.modules.sync_keycloak_users.oauth2_servers.KeycloakOIDCServer"
+        "geonode.modules.kan_keycloak_helper.oauth2_servers.KeycloakOIDCServer"
     )
 
     # Adaptador para cuentas locales
     ACCOUNT_ADAPTER = (
-        "geonode.modules.sync_keycloak_users.adapters.CustomLocalAccountAdapter"
+        "geonode.modules.kan_keycloak_helper.adapters.CustomLocalAccountAdapter"
     )
     # Adaptador para cuentas sociales (keycloak)
     SOCIALACCOUNT_ADAPTER = (
-        "geonode.modules.sync_keycloak_users.adapters.CustomOpenIDConnectAdapter"
+        "geonode.modules.kan_keycloak_helper.adapters.CustomOpenIDConnectAdapter"
     )
 
-    if TEMPLATES and "geonode.modules.sync_keycloak_users" in INSTALLED_APPS:
+    if TEMPLATES and "geonode.modules.kan_keycloak_helper" in INSTALLED_APPS:
         TEMPLATES[0]["DIRS"].insert(
-            0, os.path.join(PROJECT_ROOT, "modules", "sync_keycloak_users", "templates")
+            0, os.path.join(PROJECT_ROOT, "modules", "kan_keycloak_helper", "templates")
         )
 
     # Permisos iniciales (desde el comando de managment)
@@ -3267,7 +3267,7 @@ if (
         os.path.join(
             PROJECT_ROOT,
             "modules",
-            "sync_keycloak_users",
+            "kan_keycloak_helper",
             "setup_dataset_permissions.json",
         ),
     )
@@ -3287,11 +3287,14 @@ INCLUDE_DB_CUSTOM_SYNC = os.getenv("INCLUDE_DB_CUSTOM_SYNC", "False").lower() ==
 
 # -- Sync DB Permissions --
 if INCLUDE_DB_CUSTOM_SYNC:
-    if "geonode.modules.sync_db_permissions" not in INSTALLED_APPS:
-        INSTALLED_APPS += ("geonode.modules.sync_db_permissions",)
+    if "django_celery_results" not in INSTALLED_APPS:
+        INSTALLED_APPS += ("django_celery_results",)
 
-    if "geonode.modules.sync_updated_layers" not in INSTALLED_APPS:
-        INSTALLED_APPS += ("geonode.modules.sync_updated_layers",)
+    if "geonode.modules.kan_sync_db_permissions" not in INSTALLED_APPS:
+        INSTALLED_APPS += ("geonode.modules.kan_sync_db_permissions",)
+
+    if "geonode.modules.kan_sync_updated_layers" not in INSTALLED_APPS:
+        INSTALLED_APPS += ("geonode.modules.kan_sync_updated_layers",)
 
     from datetime import timedelta
 
@@ -3305,8 +3308,8 @@ if INCLUDE_DB_CUSTOM_SYNC:
     SYNC_GEODATABASE_USER = os.getenv("GEONODE_GEODATABASE_USER", "geonode_data")
     SYNC_GEODATABASE_PASSWORD = os.getenv("GEONODE_GEODATABASE_PASSWORD")
     SYNC_DEFAULT_DATASTORE = os.getenv("DEFAULT_BACKEND_DATASTORE", "datastore")
-    SYNC_DB_PERSMISSIONS_BLACKLIST = os.getenv(
-        "SYNC_DB_PERSMISSIONS_BLACKLIST",
+    SYNC_DB_PERMISSIONS_BLACKLIST = os.getenv(
+        "SYNC_DB_PERMISSIONS_BLACKLIST",
         "admin,administrator,root,superuser,postgres,geonode,geonode_data,public,anonymous",
     ).split(",")
     SYNC_POSTGRES_CONTRIBUTORS_ROLE = os.getenv(
@@ -3322,8 +3325,8 @@ if INCLUDE_DB_CUSTOM_SYNC:
     SYNC_GEONODE_USER = os.getenv("ADMIN_USERNAME")
     SYNC_GEONODE_PASSWORD = os.getenv("ADMIN_PASSWORD")
     SYNC_GEONODE_DATABASE_USER = os.getenv("GEONODE_DATABASE_USER")
-    SYNC_UPDATED_LAYERS_BLACKLIST = os.getenv(
-        "SYNC_UPDATED_LAYERS_BLACKLIST",
+    KAN_SYNC_UPDATED_LAYERS_BLACKLIST = os.getenv(
+        "KAN_SYNC_UPDATED_LAYERS_BLACKLIST",
         "admin,administrator,root,superuser,postgres,geonode,geonode_data,public,anonymous",
     ).split(",")
     SYNC_CHECK_UPDATED_LAYERS_FREQUENCY_MINUTES = int(
@@ -3335,19 +3338,19 @@ if INCLUDE_DB_CUSTOM_SYNC:
 
     CELERY_TASK_QUEUES += (
         Queue(
-            "sync_updated_layers",
+            "kan_sync_updated_layers",
             GEONODE_EXCHANGE,
-            routing_key="geonode.modules.sync_updated_layers",
+            routing_key="geonode.modules.kan_sync_updated_layers",
         ),
     )
 
     CELERY_BEAT_SCHEDULE["check_updated_layers"] = {
-        "task": "geonode.modules.sync_updated_layers.tasks.check_updated_layers",
+        "task": "geonode.modules.kan_sync_updated_layers.tasks.check_updated_layers",
         "schedule": timedelta(minutes=SYNC_CHECK_UPDATED_LAYERS_FREQUENCY_MINUTES),
     }
 
     DATABASE_ROUTERS = [
-        "geonode.modules.sync_updated_layers.routers.CustomDDLChangesLogRouter"
+        "geonode.modules.kan_sync_updated_layers.routers.CustomDDLChangesLogRouter"
     ] + DATABASE_ROUTERS
 
 # Fin de configuraciones para los MÓDULOS DE SINCRONIZACIÓN DE PERMISOS

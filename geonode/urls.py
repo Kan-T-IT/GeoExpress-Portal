@@ -268,14 +268,14 @@ if settings.INCLUDE_LAYERS_MANAGER:
 
 if settings.INCLUDE_KEYCLOAK_INTEGRATION:
     urlpatterns += [
-        path("kc/", include("geonode.modules.sync_keycloak_users.urls")),
+        path("kc/", include("geonode.modules.kan_keycloak_helper.urls")),
     ]
 
 if settings.INCLUDE_DB_CUSTOM_SYNC:
     urlpatterns += [
         re_path(
-            r"^sync_updated_layers/",
-            include("geonode.modules.sync_updated_layers.urls"),
+            r"^kan-sync-updated-layers/",
+            include("geonode.modules.kan_sync_updated_layers.urls"),
         ),
     ]
 

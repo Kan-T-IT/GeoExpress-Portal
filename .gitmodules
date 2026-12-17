@@ -1,3 +1,9 @@
-[submodule "geonode/modules/sync_keycloak_users"]
-	path = geonode/modules/sync_keycloak_users
+[submodule "geonode/modules/kan_keycloak_helper"]
+	path = geonode/modules/kan_keycloak_helper
 	url = https://github.com/Kan-T-IT/kan_keycloak_helper.git
+[submodule "geonode/modules/kan_sync_db_permissions"]
+	path = geonode/modules/kan_sync_db_permissions
+	url = https://github.com/Kan-T-IT/kan_sync_db_permissions.git
+[submodule "geonode/modules/kan_sync_updated_layers"]
+	path = geonode/modules/kan_sync_updated_layers
+	url = https://github.com/Kan-T-IT/kan_sync_updated_layers.git

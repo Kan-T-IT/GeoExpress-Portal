@@ -24,6 +24,7 @@ RUN chmod +x /usr/bin/celery-cmd
 #     cd /usr/src/geonode-contribs/ldap; pip install --upgrade  -e .
 
 RUN yes w | pip install -e .
+RUN /usr/src/venv/bin/python -m pip install django-celery-results==2.6.0
 
 # Cleanup apt update lists
 RUN apt-get autoremove --purge &&\
